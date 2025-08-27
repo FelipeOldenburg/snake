@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reino das Sombras [Terminal v1.0]</title>
+    <style>
+        /* CSS para o Estilo Terminal Retrô */
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        :root {
+            --terminal-green: #33ff33;
+            --terminal-bg: #0a0a0a;
+            --scanline-opacity: 0.15;
+            --glow-color: rgba(51, 255, 51, 0.4);
+        }
+
+        body {
+            background-color: var(--terminal-bg);
+            color: var(--terminal-green);
+            font-family: 'VT323', 'Courier New', Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            font-size: 1.5rem; /* Aumenta o tamanho da fonte base */
+        }
+
+        #game-container {
+            width: 90%;
+            max-width: 800px;
+            padding: 20px;
+            border: 2px solid var(--terminal-green);
+            box-shadow: 0 0 15px var(--glow-color), inset 0 0 10px var(--glow-color);
+            position: relative;
+            overflow: hidden; /* Para o efeito de scanline não vazar */
+        }
+        
+        /* Efeito de Scanlines de monitor CRT */
+        #game-container::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, var(--scanline-opacity)),
+                rgba(0, 0, 0, var(--scanline-opacity)) 2px,
+                transparent 2px,
+                transparent 4px
+            );
+            pointer-events: none; /* Garante que as linhas não bloqueiem o clique */
+        }
+
+        h1 {
+            font-size: 2.5em;
+            color: var(--terminal-green);
+            text-align: center;
+            margin: 0 0 20px 0;
+            text-shadow: 0 0 5px var(--terminal-green);
+        }
+
+        #scene-text {
+            line-height: 1.4;
+            margin-bottom: 30px;
+            text-shadow: 0 0 3px var(--terminal-green);
+            min-height: 150px; /* Evita que o layout pule enquanto o texto é digitado */
+        }
+
+        #choices-container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            visibility: hidden; /* Escondido até o texto terminar de ser digitado */
+        }
+
+        .choice-button {
+            background: none;
+            color: var(--terminal-green);
+            border: none;
+            padding: 10px;
+            font-family: inherit;
+            font-size: inherit;
+            cursor: pointer;
+            text-align: left;
+            text-shadow: 0 0 3px var(--terminal-green);
+        }
+
+        /* Simula a seleção de linha no terminal */
+        .choice-button:hover {
+            background-color: var(--terminal-green);
+            color: var(--terminal-bg);
+            text-shadow: none;
+        }
+        
+        /* Prefixo ">" para as opções */
+        .choice-button::before {
+            content: '> ';
+            display: inline-block;
+        }
+
+        #inventory-container {
+            margin-top: 30px;
+            border-top: 1px dashed var(--terminal-green);
+            padding-top: 15px;
+        }
+        
+        #inventory-list {
+            font-style: italic;
+        }
+
+        #restart-button {
+            display: none;
+            width: 100%;
+            margin-top: 20px;
+        }
+        
+        /* Cursor piscando */
+        .blinking-cursor {
+            animation: blink 1s step-end infinite;
+        }
+
+        @keyframes blink {
+            from, to { background-color: transparent; }
+            50% { background-color: var(--terminal-green); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>[ REINO DAS SOMBRAS ]</h1>
+        <div id="scene-text"></div>
+        <div id="choices-container"></div>
+        <div id="inventory-container">
+            <span id="inventory-title">INVENTÁRIO: </span>
+            <span id="inventory-list">Vazio</span>
+        </div>
+        <button id="restart-button" class="choice-button">REINICIAR SISTEMA</button>
+    </div>
+
+    <script>
+        // JavaScript com Efeito de Digitação
+
+        const sceneTextElement = document.getElementById('scene-text');
+        const choicesContainerElement = document.getElementById('choices-container');
+        const inventoryListElement = document.getElementById('inventory-list');
+        const restartButton = document.getElementById('restart-button');
+
+        let gameState = { inventory: [], currentScene: 'start' };
+        
+        const typingSpeed = 30; // ms por caractere
+        let isTyping = false;
+
+        function startGame() {
+            gameState = { inventory: [], currentScene: 'start' };
+            restartButton.style.display = 'none';
+            updateInventoryDisplay();
+            showScene('start');
+        }
+        
+        restartButton.addEventListener('click', startGame);
+
+        function updateInventoryDisplay() {
+            inventoryListElement.textContent = gameState.inventory.length === 0 ? 'Vazio' : gameState.inventory.join(', ');
+        }
+        
+        // Função para simular digitação
+        function typeWriter(text, onComplete) {
+            isTyping = true;
+            let i = 0;
+            sceneTextElement.innerHTML = '';
+            choicesContainerElement.style.visibility = 'hidden';
+
+            const typingInterval = setInterval(() => {
+                if (i < text.length) {
+                    // Adiciona o caractere e o cursor piscando
+                    sceneTextElement.innerHTML = text.substring(0, i + 1) + '<span class="blinking-cursor">█</span>';
+                    i++;
+                } else {
+                    clearInterval(typingInterval);
+                    // Remove o cursor do final do texto e o coloca após as opções
+                    sceneTextElement.innerHTML = text;
+                    isTyping = false;
+                    if (onComplete) onComplete();
+                }
+            }, typingSpeed);
+        }
+
+        function showScene(sceneId) {
+            const scene = story[sceneId];
+            if (!scene) return;
+
+            gameState.currentScene = sceneId;
+            
+            typeWriter(scene.text, () => {
+                choicesContainerElement.innerHTML = '';
+                if (scene.choices && scene.choices.length > 0) {
+                    scene.choices.forEach((choice) => {
+                        const requirementMet = !choice.requiredItem || gameState.inventory.includes(choice.requiredItem);
+                        
+                        if (requirementMet) {
+                            const button = document.createElement('button');
+                            button.textContent = choice.text;
+                            button.classList.add('choice-button');
+                            button.onclick = () => makeChoice(choice); // Usando onclick para simplicidade
+                            choicesContainerElement.appendChild(button);
+                        }
+                    });
+                    choicesContainerElement.style.visibility = 'visible';
+                } else {
+                    restartButton.style.display = 'block';
+                }
+            });
+        }
+
+        function makeChoice(choice) {
+            if (isTyping) return; // Impede escolhas enquanto o texto é digitado
+
+            if (choice.addItem && !gameState.inventory.includes(choice.addItem)) {
+                gameState.inventory.push(choice.addItem);
+            }
+            if (choice.removeItem) {
+                gameState.inventory = gameState.inventory.filter(item => item !== choice.removeItem);
+            }
+            updateInventoryDisplay();
+            showScene(choice.nextScene);
+        }
+
+        const story = {
+            // ... (A ESTRUTURA DA HISTÓRIA CONTINUA EXATAMENTE A MESMA DA VERSÃO ANTERIOR) ...
+            // Apenas o texto de algumas telas foi levemente ajustado para o novo tema.
+            'start': {
+                text: `> CARREGANDO SIMULAÇÃO: Eldoria.exe<br>> Você está na beira da Floresta das Sombras. O ar frio da noite corrompe os dados do seu sensor de temperatura. Ao longe, uivos sinistros ecoam. Seu mapa digital indica que o 'Tesouro.dat' está escondido nas profundezas desta floresta, mas logs de outros viajantes falam de perigos indescritíveis. Sua tocha de plasma crepita, projetando sombras pixeladas no caminho.`,
+                choices: [
+                    { text: "Avançar pela trilha principal.", nextScene: 'main_path_troll' },
+                    { text: "Executar rota alternativa (leste).", nextScene: 'east_path_spirit' },
+                    { text: "Entrar em modo de espera até o amanhecer.", nextScene: 'game_over_wait' }
+                ]
+            },
+            'game_over_wait': {
+                text: `> ERRO CRÍTICO: Energia baixa. O frio da noite intensifica e os sistemas entram em falha. Os uivos se aproximam. As criaturas da noite o encontram antes do ciclo diurno começar.<br><br><strong>[SESSÃO ENCERRADA]</strong>`,
+                choices: []
+            },
+            'main_path_troll': {
+                text: `> A trilha principal está coberta por galhos retorcidos que parecem glitches gráficos. Após uma hora de caminhada, você chega a uma ponte de pedra. Bloqueando a passagem está um Troll, enorme e mal-humorado. Sua textura de pedra é de baixa resolução, mas seu tamanho é imponente.`,
+                choices: [
+                    { text: "Iniciar protocolo de combate.", nextScene: 'game_over_troll_fight' },
+                    { text: "Ativar modo furtivo.", nextScene: 'ruins_entrance' },
+                    { text: "Iniciar diálogo com a entidade.", nextScene: 'troll_talk' }
+                ]
+            },
+            'game_over_troll_fight': {
+                text: `> Você saca sua arma. O Troll solta um rugido gutural e o esmaga com um único golpe. Sua integridade estrutural cai para 0%.<br><br><strong>[SESSÃO ENCERRADA]</strong>`,
+                choices: []
+            },
+             'troll_talk': {
+                text: `> O Troll te encara. "O que humanoide quer?", ele grune. "Passar ponte. Ponte do Grog." Ele aponta para um colar. "Grog gosta de coisas brilhantes. Você tem algo brilhante para Grog?"`,
+                choices: [
+                    { text: "Oferecer a Gema Brilhante.", nextScene: 'troll_bribe_success', requiredItem: 'Gema Brilhante' },
+                    { text: "Negar posse de itens.", nextScene: 'game_over_troll_fight' }
+                ]
+            },
+            'troll_bribe_success': {
+                 text: `> Você mostra a Gema Brilhante. Os olhos do Troll se arregalam. "BRILHANTE!", ele ruge, pegando a gema. Ele a admira e então se afasta da ponte. "Pode passar." Você atravessa em segurança.`,
+                 choices: [
+                    { text: "Continuar para as ruínas.", nextScene: 'ruins_entrance', removeItem: 'Gema Brilhante' }
+                ]
+            },
+            'east_path_spirit': {
+                text: `> Você se desvia para um caminho a leste. Você encontra um pequeno riacho de águas cristalinas. No centro, flutuando, há uma anomalia de luz azulada que pulsa suavemente.`,
+                choices: [
+                    { text: "Analisar a anomalia.", nextScene: 'spirit_encounter' },
+                    { text: "Ignorar e continuar.", nextScene: 'ruins_entrance_back' },
+                    { text: "Atirar uma pedra.", nextScene: 'game_over_spirit_anger' }
+                ]
+            },
+            'spirit_encounter': {
+                text: `> A luz se materializa na forma de um Espírito da Floresta. "Viajante," sua voz soa como estática suave. "Você busca o Tesouro. Para provar seu valor, resolva meu enigma: <em>O que tem cidades, mas não tem casas; tem florestas, mas não tem árvores; e tem água, mas não tem peixes?</em>"`,
+                choices: [
+                    { text: "Uma pintura.", nextScene: 'game_over_riddle_fail' },
+                    { text: "Um mapa.", nextScene: 'spirit_riddle_success' },
+                    { text: "Um sonho.", nextScene: 'game_over_riddle_fail' }
+                ]
+            },
+            'spirit_riddle_success': {
+                text: `> "Correto. Sua lógica é funcional." A luz brilha e uma pequena gema aparece em sua mão. "Leve esta Gema Brilhante. Um item útil." O espírito se desmaterializa.`,
+                choices: [
+                    { text: "Adicionar gema ao inventário e seguir.", nextScene: 'ruins_entrance', addItem: 'Gema Brilhante' }
+                ]
+            },
+            'game_over_riddle_fail': {
+                text: `> "Resposta incorreta." A luz se apaga. Você se perde nos loops da floresta e sua energia acaba.<br><br><strong>[SESSÃO ENCERRADA]</strong>`,
+                choices: []
+            },
+            'game_over_spirit_anger': {
+                text: `> A pedra passa através da anomalia. A luz pisca em vermelho. "AMEAÇA DETECTADA". Raízes emergem do chão e o arrastam para as profundezas.<br><br><strong>[SESSÃO ENCERRADA]</strong>`,
+                choices: []
+            },
+            'ruins_entrance': {
+                text: `> Você se depara com as Ruínas Ancestrais. Uma enorme porta de pedra coberta de runas bloqueia a entrada. Há uma fechadura em forma de sol no centro.`,
+                choices: [
+                    { text: "Usar o Medalhão do Sol.", nextScene: 'castle_entrance', requiredItem: 'Medalhão do Sol' },
+                    { text: "Forçar a porta.", nextScene: 'game_over_ruins_trap' },
+                    { text: "Procurar por outra entrada.", nextScene: 'ruins_puzzle' }
+                ]
+            },
+            'ruins_entrance_back': {
+                text: `> Você ignora o riacho e continua. Eventualmente, você encontra a trilha principal novamente, perto da saída da floresta. Você avista as Ruínas Ancestrais.`,
+                choices: [
+                    { text: "Avançar para as ruínas.", nextScene: 'ruins_entrance' }
+                ]
+            },
+            'ruins_puzzle': {
+                text: `> Você encontra um pedestal com três alavancas. Uma inscrição diz: "O primeiro guarda o tempo. O segundo devora tudo. O terceiro nunca descansa."`,
+                choices: [
+                    { text: "Ordem: Tempo, Devora, Descansa.", nextScene: 'castle_entrance_secret' },
+                    { text: "Ordem: Devora, Tempo, Descansa.", nextScene: 'game_over_ruins_trap' },
+                    { text: "Ordem: Descansa, Tempo, Devora.", nextScene: 'game_over_ruins_trap' }
+                ]
+            },
+             'castle_entrance_secret': {
+                text: `> Sequência correta. Uma passagem secreta se abre. Dentro, repousa um antigo medalhão de ouro. Você o pega.`,
+                choices: [
+                    { text: "Pegar o medalhão e ir para a porta.", nextScene: 'ruins_entrance', addItem: 'Medalhão do Sol' }
+                ]
+            },
+            'game_over_ruins_trap': {
+                text: `> INPUT INVÁLIDO. O chão sob seus pés desaba. Você cai em um poço. Fim da linha.<br><br><strong>[SESSÃO ENCERRADA]</strong>`,
+                choices: []
+            },
+            'castle_entrance': {
+                text: `> Você insere o Medalhão. A porta se abre, revelando o pátio de um castelo amaldiçoado. No centro, flutua um espectro de armadura, o guardião final.`,
+                choices: [
+                    { text: "Atacar o guardião.", nextScene: 'game_over_guardian_fight' },
+                    { text: "Tentar comunicação.", nextScene: 'guardian_talk' }
+                ]
+            },
+            'game_over_guardian_fight': {
+                text: `> Sua arma passa através do espectro. Ele drena sua força vital. Corrupção de dados em 100%.<br><br><strong>[SESSÃO ENCERRADA]</strong>`,
+                choices: []
+            },
+            'guardian_talk': {
+                text: `> "Apenas aquele com o coração puro pode reclamar o Tesouro de Eldoria," diz o guardião. "O que você oferece em troca da riqueza?"`,
+                choices: [
+                    { text: "Oferecer a promessa de usar o tesouro para o bem.", nextScene: 'win_good_ending' },
+                    { text: "Tentar enganá-lo e pegar o tesouro.", nextScene: 'win_bad_ending' },
+                    { text: "Dizer que o tesouro é seu por direito.", nextScene: 'game_over_guardian_fight' }
+                ]
+            },
+            'win_good_ending': {
+                text: `> "Sua intenção é nobre." Ele aponta para um baú. Dentro, você encontra um livro antigo, a Sabedoria de Eldoria. Ao tocá-lo, seu sistema é atualizado com conhecimento. Você retorna como um herói sábio.<br><br><strong>[SIMULAÇÃO CONCLUÍDA - FINAL BOM]</strong>`,
+                choices: []
+            },
+            'win_bad_ending': {
+                text: `> Você distrai o guardião e avança para o baú. Dentro, pilhas de ouro amaldiçoado. Ao tocar a primeira moeda, o castelo começa a desmoronar. Você escapa, mas um vírus sutil agora corrompe seus dados para sempre.<br><br><strong>[SIMULAÇÃO CONCLUÍDA - FINAL RUIM]</strong>`,
+                choices: []
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', startGame);
+    </script>
+
+</body>
+</html>
